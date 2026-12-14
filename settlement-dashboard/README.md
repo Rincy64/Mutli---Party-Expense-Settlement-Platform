@@ -8,7 +8,7 @@ Needs JDK 17 or newer. On Windows, double-click run.bat. On Mac or Linux, run `s
 
     java Server.java
 
-Open http://localhost:8080. Stop with Ctrl+C. Data is in memory, so it is lost on restart.
+Open http://localhost:8081. Stop with Ctrl+C. Data is in memory, so it is lost on restart.
 
 ## Sample scenario
 Add Asha, Ravi and Meena. Asha pays 900 and Ravi pays 300, each split among all three.
@@ -48,15 +48,6 @@ Each payment clears at least one person and the last clears two, so there are at
 
 **Honest note:** greedy is not always the true minimum. Finding the minimum is NP-hard. Example: balances A +6, B +4, C -4, D -3, E -3. Greedy makes 4 payments, but 3 are enough (C pays B 4, D pays A 3, E pays A 3).
 
-## Limitations
-No login, no editing or deleting single expenses, equal splits only, data not saved.
-
-## Future upgrades
-- MySQL with JDBC
-- Spring Boot
-- JWT login
-- React
-- Deployment
 
 ## Quick start
 Windows: extract the zip, then double-click `run.bat`. Mac/Linux: run `sh run.sh`. JDK 17+ is required.
