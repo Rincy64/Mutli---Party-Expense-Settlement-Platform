@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Party Expense Settlement Platform</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f6;--card:#fff;--text:#172033;--muted:#5b667a;--line:#d5dce6;--accent:#3346b8;--good:#178255;--bad:#c23b3b}
+@media(prefers-color-scheme:dark){:root{--bg:#111725;--card:#1b2334;--text:#e8ecf4;--muted:#9da8bd;--line:#313c53;--accent:#7d8dee;--good:#3fbf87;--bad:#f07171}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto}
+header{text-align:center;margin-bottom:24px}
+h1{margin:0;font-size:clamp(1.5rem,4vw,2.2rem)}
+header p{margin:4px 0;color:var(--muted)}
+h2{font-size:1.05rem;margin:0 0 12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.cols{display:grid;grid-template-columns:1fr 1.3fr;gap:16px;align-items:start}
+@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}.cols{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;overflow-wrap:anywhere}
+.stats .card{margin:0;text-align:center;color:var(--muted)}
+.stats b{display:block;font-size:1.5rem;color:var(--text)}
+input,select,button{font:inherit;color:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+input:not([type=checkbox]),select{width:100%;margin-bottom:10px}
+button{background:var(--accent);border-color:var(--accent);color:#fff;cursor:pointer}
+fieldset{border:0;padding:0;margin:0 0 10px}
+fieldset label{display:inline-block;margin-right:14px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.bar{height:8px;border-radius:4px;margin-top:4px}
+.muted{color:var(--muted)}
+#reset{display:block;margin:auto;background:none;color:var(--bad);border-color:var(--bad)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#a92f2f;color:#fff;padding:10px 16px;border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Multi-Party Expense Settlement Platform</h1>
+  <p>Split group expenses and settle up with the fewest payments</p>
+</header>
+<section class="stats">
+  <div class="card">Total spent<b id="total">Rs 0</b></div>
+  <div class="card">Members<b id="nMembers">0</b></div>
+  <div class="card">Expenses<b id="nExpenses">0</b></div>
+  <div class="card">Payments to settle<b id="nPlan">0</b></div>
+</section>
+<div class="cols">
+  <div>
+    <form class="card" id="memberForm">
+      <h2>Add member</h2>
+      <input name="name" placeholder="Name" aria-label="Member name" maxlength="40" required>
+      <button>Add member</button>
+    </form>
+    <form class="card" id="expenseForm">
+      <h2>Add expense</h2>
+      <select name="payer" id="payer" aria-label="Paid by" required></select>
+      <input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount in rupees" aria-label="Amount in rupees" required>
+      <fieldset><legend>Split equally between</legend><div id="people"></div></fieldset>
+      <button>Add expense</button>
+    </form>
+  </div>
+  <div>
+    <section class="card"><h2>Balances</h2><div id="balances"></div></section>
+    <section class="card"><h2>Settle plan</h2><div id="plan"></div></section>
+  </div>
+</div>
+<section class="card"><h2>Expense history</h2><div id="history"></div></section>
+<button id="reset">Reset all data</button>
+</main>
+<div id="toast" role="alert" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+// escape user text before it goes into innerHTML (prevents XSS)
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = p => 'Rs ' + (Math.abs(p) / 100).toLocaleString('en-IN', {maximumFractionDigits: 2, minimumFractionDigits: p % 100 ? 2 : 0});
+const empty = text => `<div class="muted">${text}</div>`;
+let timer;
+
+function toast(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => $('toast').hidden = true, 3500);
+}
+
+async function call(url, data) {
+  try {
+    const res = await fetch(url, data ? {method: 'POST', body: new URLSearchParams(data)} : {});
+    const json = await res.json();
+    if (!res.ok) { toast(json.error); return false; }
+    render(json);
+    return true;
+  } catch (e) {
+    toast('Cannot reach the server. Is it running?');
+    return false;
+  }
+}
+
+function render(s) {
+  $('total').textContent = rs(s.totalPaise);
+  $('nMembers').textContent = s.members.length;
+  $('nExpenses').textContent = s.expenses.length;
+  $('nPlan').textContent = s.plan.length;
+
+  const payer = $('payer').value;
+  const unchecked = [...document.querySelectorAll('#people input:not(:checked)')].map(i => i.value);
+  $('payer').innerHTML = '<option value="">Paid by</option>' +
+    s.members.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+  $('payer').value = s.members.includes(payer) ? payer : '';
+  $('people').innerHTML = s.members.map(m =>
+    `<label><input type="checkbox" value="${esc(m)}" ${unchecked.includes(m) ? '' : 'checked'}> ${esc(m)}</label>`
+  ).join('') || empty('Add members first.');
+
+  const max = Math.max(1, ...s.balances.map(b => Math.abs(b.paise)));
+  $('balances').innerHTML = s.balances.map(b => {
+    const status = b.paise > 0 ? 'is owed ' + rs(b.paise) : b.paise < 0 ? 'owes ' + rs(b.paise) : 'settled';
+    const color = b.paise > 0 ? 'var(--good)' : 'var(--bad)';
+    return `<div class="row"><span>${esc(b.name)}</span><span>${status}</span></div>
+      <div class="bar" style="width:${Math.abs(b.paise) / max * 100}%;background:${color}"></div>`;
+  }).join('') || empty('No members yet.');
+
+  $('plan').innerHTML = s.plan.map(p =>
+    `<div class="row">${esc(p.from)} pays ${esc(p.to)} ${rs(p.paise)}</div>`
+  ).join('') || empty('Nothing to settle.');
+
+  $('history').innerHTML = [...s.expenses].reverse().map(e =>
+    `<div class="row"><span>${esc(e.payer)} paid, split between ${e.participants.map(esc).join(', ')}</span><b>${rs(e.paise)}</b></div>`
+  ).join('') || empty('No expenses yet.');
+}
+
+$('memberForm').onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target;
+  if (await call('/api/members', new FormData(form))) form.reset();
+};
+
+$('expenseForm').onsubmit = async e => {
+  e.preventDefault();
+  const form = e.target;
+  const data = new FormData(form);
+  data.set('participants', [...document.querySelectorAll('#people input:checked')].map(i => i.value).join(','));
+  if (await call('/api/expenses', data)) form.elements.amount.value = '';
+};
+
+$('reset').onclick = () => {
+  if (confirm('Delete all members and expenses?')) call('/api/reset', {});
+};
+
+call('/api/state');
+</script>
+</body>
+</html>
