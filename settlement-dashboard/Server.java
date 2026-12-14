@@ -142,14 +142,23 @@ public class Server {
 
     static final Ledger ledger = new Ledger();
 
-    public static void main(String[] args) throws IOException {
-        // localhost only: there is no login, so do not expose this to the network
-       HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 8081), 0);
-        server.createContext("/", Server::handle);
-        server.setExecutor(Executors.newFixedThreadPool(8));
-        server.start();
-        System.out.println("Running at http://localhost:8081  (Ctrl+C to stop)");
-    }
+  
+public static void main(String[] args) throws IOException {
+    int port = Integer.parseInt(
+        System.getenv().getOrDefault("PORT", "8081")
+    );
+
+    HttpServer server = HttpServer.create(
+        new InetSocketAddress("0.0.0.0", port), 0
+    );
+
+    server.createContext("/", Server::handle);
+    server.setExecutor(Executors.newFixedThreadPool(8));
+    server.start();
+
+    System.out.println("Running at port: " + port);
+}
+
 
     static void handle(HttpExchange ex) throws IOException {
         try (ex) {
