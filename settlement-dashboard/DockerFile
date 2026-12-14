@@ -1,0 +1,10 @@
+
+FROM eclipse-temurin:17-jdk
+
+WORKDIR /app
+
+COPY . .
+
+EXPOSE 10000
+
+CMD ["sh", "-c", "java --add-modules jdk.httpserver Server.java"]
